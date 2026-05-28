@@ -1,0 +1,523 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:var(--color-background-tertiary);color:var(--color-text-primary);padding:24px;min-height:100vh}
+h1{font-size:13px;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-text-secondary);margin-bottom:24px}
+.card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:20px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field.full{grid-column:1/-1}
+label{font-size:12px;color:var(--color-text-secondary);font-weight:500;letter-spacing:0.04em;text-transform:uppercase}
+input,select{width:100%;padding:9px 12px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-secondary);color:var(--color-text-primary);font-size:14px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color 0.15s}
+input:focus,select:focus{border-color:#378ADD}
+.btn{width:100%;margin-top:16px;padding:11px;background:#1a1a2e;color:#fff;border:none;border-radius:var(--border-radius-md);font-size:14px;font-weight:500;cursor:pointer;font-family:'DM Sans',sans-serif;letter-spacing:0.02em;transition:opacity 0.15s}
+.btn:hover{opacity:0.85}
+.btn:disabled{opacity:0.4;cursor:not-allowed}
+.result-section{margin-top:20px;display:none}
+.result-section.visible{display:block}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.metric{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:14px 12px;text-align:center}
+.metric-label{font-size:11px;color:var(--color-text-secondary);font-weight:500;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px}
+.metric-value{font-size:22px;font-weight:600;font-family:'IBM Plex Mono',monospace}
+.metric-value.beta-val{color:#185FA5}
+.metric-value.corr-val{color:#3B6D11}
+.metric-value.pos{color:#3B6D11}
+.metric-value.neg{color:#A32D2D}
+.interpretation{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:14px 16px;margin-bottom:12px}
+.interp-title{font-size:12px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px}
+.interp-text{font-size:14px;line-height:1.6;color:var(--color-text-primary)}
+.beta-bar-wrap{margin:10px 0 4px}
+.beta-bar-track{height:8px;background:var(--color-background-tertiary);border-radius:4px;position:relative;overflow:visible}
+.beta-bar-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--color-text-secondary);margin-top:4px;font-family:'IBM Plex Mono',monospace}
+.beta-marker{position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;background:#185FA5;border:2px solid var(--color-background-primary);transform:translateX(-50%);transition:left 0.5s;box-shadow:0 0 0 2px #185FA560}
+.beta-zone{position:absolute;top:0;height:100%;border-radius:4px}
+.log{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:12px 14px;font-size:12px;font-family:'IBM Plex Mono',monospace;color:var(--color-text-secondary);min-height:40px;max-height:90px;overflow-y:auto;line-height:1.7;border:0.5px solid var(--color-border-tertiary)}
+.log-entry{display:block}
+.log-entry.ok{color:#0F6E56}
+.log-entry.err{color:#A32D2D}
+.log-entry.info{color:var(--color-text-secondary)}
+.divider{height:0.5px;background:var(--color-border-tertiary);margin:16px 0}
+.section-label{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-text-secondary);margin-bottom:10px}
+.company-hint{font-size:11px;color:var(--color-text-secondary);margin-top:4px}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500;margin-left:8px}
+.tag.high-risk{background:#FAECE7;color:#993C1D}
+.tag.low-risk{background:#EAF3DE;color:#3B6D11}
+.tag.moderate{background:#FAEEDA;color:#854F0B}
+.tag.defensive{background:#E6F1FB;color:#185FA5}
+.breakdown{font-size:12px;color:var(--color-text-secondary);margin-top:6px;font-family:'IBM Plex Mono',monospace}
+</style>
+</head>
+<body>
+<h2 class="sr-only" style="position:absolute;left:-9999px">Beta Calculator Tool — Enter company name and date range to compute equity beta</h2>
+<h1>Beta Calculator</h1>
+
+<div class="card">
+  <div class="section-label">Company & Valuation Details</div>
+  <div class="form-grid">
+    <div class="field full">
+      <label>Company Name or Ticker</label>
+      <input type="text" id="company" placeholder="e.g. Reliance Industries or RELIANCE.NS" />
+      <div class="company-hint">Enter the company name — AI will identify the correct ticker symbol</div>
+    </div>
+    <div class="field">
+      <label>Valuation Date</label>
+      <input type="date" id="valDate" />
+    </div>
+    <div class="field">
+      <label>Benchmark Index</label>
+      <select id="benchmark">
+        <option value="NIFTY50">Nifty 50 (India)</option>
+        <option value="BSE">BSE Sensex (India)</option>
+        <option value="SP500">S&P 500 (US)</option>
+        <option value="NASDAQ">Nasdaq 100 (US)</option>
+        <option value="FTSE">FTSE 100 (UK)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Data Start Date</label>
+      <input type="date" id="startDate" />
+    </div>
+    <div class="field">
+      <label>Data End Date</label>
+      <input type="date" id="endDate" />
+    </div>
+    <div class="field">
+      <label>Return Frequency</label>
+      <select id="freq">
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+        <option value="daily">Daily</option>
+      </select>
+    </div>
+  </div>
+  <button class="btn" id="calcBtn" onclick="calculate()">Calculate Beta</button>
+</div>
+
+<div class="result-section" id="results">
+  <div style="height:16px"></div>
+  <div class="card">
+    <div class="section-label" id="resultTitle">Beta Analysis</div>
+    <div class="metrics" id="metricsGrid"></div>
+    <div class="beta-bar-wrap">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:6px">Beta spectrum</div>
+      <div class="beta-bar-track" id="betaTrack">
+        <div class="beta-zone" style="left:0%;width:25%;background:#E6F1FB"></div>
+        <div class="beta-zone" style="left:25%;width:25%;background:#EAF3DE"></div>
+        <div class="beta-zone" style="left:50%;width:25%;background:#FAEEDA"></div>
+        <div class="beta-zone" style="left:75%;width:25%;background:#FAECE7"></div>
+        <div class="beta-marker" id="betaMarker" style="left:50%"></div>
+      </div>
+      <div class="beta-bar-labels"><span>0</span><span>0.5</span><span>1.0</span><span>1.5</span><span>2.0+</span></div>
+    </div>
+    <div class="divider"></div>
+    <div class="interpretation" id="interpBox"></div>
+    <div class="breakdown" id="breakdownText"></div>
+    <div style="margin-top:14px;text-align:right">
+      <button onclick="exportCSV()" style="padding:7px 16px;font-size:12px;font-family:'DM Sans',sans-serif;font-weight:500;background:transparent;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);color:var(--color-text-secondary);cursor:pointer;transition:border-color 0.15s" onmouseover="this.style.borderColor='#378ADD'" onmouseout="this.style.borderColor=''">Export CSV</button>
+    </div>
+  </div>
+</div>
+
+<div style="height:16px"></div>
+<div class="card">
+  <div class="section-label">Activity Log</div>
+  <div class="log" id="log"><span class="log-entry info">Ready. Enter details above and click Calculate Beta.</span></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+//  BETA CALCULATOR — Real Yahoo Finance Data + OLS Regression
+//  Data flow: Yahoo Finance Search → resolve ticker
+//             Yahoo Finance Chart  → fetch adjusted close prices
+//             JavaScript OLS       → compute beta, alpha, R², p-value
+//  CORS workaround: two public proxies tried in sequence
+// ══════════════════════════════════════════════════════════════════════════════
+
+// ── Config ────────────────────────────────────────────────────────────────────
+const PROXIES = [
+  u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+  u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+];
+const YF = 'https://query1.finance.yahoo.com';
+
+const BENCHMARKS = { NIFTY50:'^NSEI', BSE:'^BSESN', SP500:'^GSPC', NASDAQ:'^NDX', FTSE:'^FTSE' };
+const BENCH_NAMES = { NIFTY50:'Nifty 50', BSE:'BSE Sensex', SP500:'S&P 500', NASDAQ:'Nasdaq 100', FTSE:'FTSE 100' };
+const FREQ_YF   = { daily:'1d', weekly:'1wk', monthly:'1mo' };
+const ANN_FACTOR = { daily:252, weekly:52, monthly:12 };
+
+// ── Set default dates ─────────────────────────────────────────────────────────
+(function(){
+  const today = new Date();
+  const twoYrsAgo = new Date(today); twoYrsAgo.setFullYear(today.getFullYear()-2);
+  const fmt = d => d.toISOString().split('T')[0];
+  document.getElementById('valDate').value   = fmt(today);
+  document.getElementById('endDate').value   = fmt(today);
+  document.getElementById('startDate').value = fmt(twoYrsAgo);
+})();
+
+// ── Log helper ────────────────────────────────────────────────────────────────
+function log(msg, type='info'){
+  const el = document.getElementById('log');
+  const span = document.createElement('span');
+  span.className = `log-entry ${type}`;
+  const t = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  span.textContent = `[${t}] ${msg}`;
+  el.innerHTML = ''; el.appendChild(span);
+}
+
+// ── Proxy fetch ── tries each proxy, skipping own server if it returns 404 ────
+async function proxyFetch(url){
+  const errors = [];
+  for(let i = 0; i < PROXIES.length; i++){
+    const mkProxy = PROXIES[i];
+    const proxyUrl = mkProxy(url);
+    const isOwnProxy = i === 0;
+    const timeout = isOwnProxy ? 5000 : 15000; // shorter timeout for own server check
+    try{
+      const r = await fetch(proxyUrl, { signal: AbortSignal.timeout(timeout) });
+      // Own proxy returning 404 means proxy.php not deployed yet — skip silently
+      if(isOwnProxy && (r.status === 404 || r.status === 405)){
+        errors.push('proxy.php not found (not deployed yet)');
+        continue;
+      }
+      if(r.ok) return r;
+      errors.push(`proxy[${i}] HTTP ${r.status}`);
+    } catch(e){
+      const msg = e.name === 'TimeoutError' ? 'timed out' : e.message;
+      errors.push(`proxy[${i}] ${msg}`);
+    }
+  }
+  throw new Error(
+    'All data sources failed. Please deploy proxy.php on your server for reliable access.\n' +
+    'Details: ' + errors.join(' | ')
+  );
+}
+
+// ── Resolve company name → Yahoo Finance ticker ───────────────────────────────
+async function resolveTicker(query){
+  // Step 1: try query directly as a ticker (skip search for obvious tickers)
+  const seemsTicker = /^[A-Z0-9.\-^]{1,12}$/.test(query.trim().toUpperCase());
+
+  // Step 2: Yahoo Finance search
+  const searchUrl = `${YF}/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=8&newsCount=0&enableFuzzyQuery=true`;
+  const r = await proxyFetch(searchUrl);
+  const d = await r.json();
+  const quotes = (d.quotes || []).filter(q => ['EQUITY','ETF','INDEX'].includes(q.quoteType));
+
+  if(quotes.length === 0){
+    if(seemsTicker) return { ticker: query.trim().toUpperCase(), name: query, exchange:'', sector:'' };
+    throw new Error(`No ticker found for "${query}". Try the direct ticker symbol, e.g. RELIANCE.NS or TCS.NS`);
+  }
+  const best = quotes[0];
+  return {
+    ticker:   best.symbol,
+    name:     best.longname || best.shortname || best.symbol,
+    exchange: best.exchange  || '',
+    sector:   best.sector   || '',
+  };
+}
+
+// ── Fetch adjusted close prices from Yahoo Finance Chart API ──────────────────
+async function fetchPrices(ticker, period1, period2, interval){
+  const url = `${YF}/v8/finance/chart/${encodeURIComponent(ticker)}`
+            + `?period1=${period1}&period2=${period2}`
+            + `&interval=${interval}&events=div%2Csplits&includeAdjustedClose=true`;
+
+  const r = await proxyFetch(url);
+  const d = await r.json();
+
+  if(d.chart?.error) throw new Error(`Yahoo Finance: ${d.chart.error.description || d.chart.error.code}`);
+  const result = d.chart?.result?.[0];
+  if(!result) throw new Error(`No price data returned for ${ticker}`);
+
+  const timestamps = result.timestamp || [];
+  const adjClose   = result.indicators?.adjclose?.[0]?.adjclose;
+  const rawClose   = result.indicators?.quote?.[0]?.close;
+  const prices     = adjClose || rawClose;
+
+  if(!prices || prices.length < 5)
+    throw new Error(`Too few price points for ${ticker}. Extend the date range or use daily frequency.`);
+
+  // Build Map: "YYYY-MM-DD" → price  (skip nulls)
+  const map = new Map();
+  for(let i=0; i<timestamps.length; i++){
+    if(prices[i] != null && isFinite(prices[i]) && prices[i] > 0){
+      const key = new Date(timestamps[i]*1000).toISOString().split('T')[0];
+      map.set(key, prices[i]);
+    }
+  }
+  if(map.size < 5) throw new Error(`Insufficient valid price data for ${ticker}.`);
+  return map;
+}
+
+// ── Compute log returns from price map ────────────────────────────────────────
+function logReturns(priceMap){
+  const dates = [...priceMap.keys()].sort();
+  const ret = new Map();
+  for(let i=1; i<dates.length; i++){
+    const r = Math.log(priceMap.get(dates[i]) / priceMap.get(dates[i-1]));
+    if(isFinite(r)) ret.set(dates[i], r);
+  }
+  return ret;
+}
+
+// ── Align two return series on common dates ───────────────────────────────────
+function alignSeries(stockRet, marketRet){
+  const common = [...stockRet.keys()].filter(d => marketRet.has(d)).sort();
+  return {
+    x: common.map(d => marketRet.get(d)),   // market = independent variable
+    y: common.map(d => stockRet.get(d)),    // stock  = dependent variable
+    n: common.length,
+  };
+}
+
+// ══ Statistics helpers ════════════════════════════════════════════════════════
+
+// Lanczos log-gamma
+function lgamma(z){
+  const p=[676.5203681218851,-1259.1392167224028,771.32342877765313,
+    -176.61502916214059,12.507343278686905,-0.13857109526572012,
+    9.9843695780195716e-6,1.5056327351493116e-7];
+  if(z<0.5) return Math.log(Math.PI/Math.sin(Math.PI*z))-lgamma(1-z);
+  z-=1; let x=0.99999999999980993;
+  for(let i=0;i<p.length;i++) x+=p[i]/(z+i+1);
+  const t=z+p.length-0.5;
+  return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(x);
+}
+
+// Continued fraction for incomplete beta
+function betacf(a,b,x){
+  const MAXIT=200,EPS=3e-7,FPMIN=1e-30;
+  const qab=a+b,qap=a+1,qam=a-1;
+  let c=1,d=1-qab*x/qap;
+  if(Math.abs(d)<FPMIN) d=FPMIN; d=1/d; let h=d;
+  for(let m=1;m<=MAXIT;m++){
+    const m2=2*m;
+    let aa=m*(b-m)*x/((qam+m2)*(a+m2));
+    d=1+aa*d; if(Math.abs(d)<FPMIN) d=FPMIN;
+    c=1+aa/c; if(Math.abs(c)<FPMIN) c=FPMIN;
+    d=1/d; h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
+    d=1+aa*d; if(Math.abs(d)<FPMIN) d=FPMIN;
+    c=1+aa/c; if(Math.abs(c)<FPMIN) c=FPMIN;
+    d=1/d; const del=d*c; h*=del;
+    if(Math.abs(del-1)<=EPS) break;
+  }
+  return h;
+}
+
+// Regularised incomplete beta  I_x(a,b)
+function betai(a,b,x){
+  if(x<=0) return 0; if(x>=1) return 1;
+  const lbeta=lgamma(a+b)-lgamma(a)-lgamma(b);
+  const front=Math.exp(lbeta+a*Math.log(x)+b*Math.log(1-x));
+  if(x<(a+1)/(a+b+2)) return front*betacf(a,b,x)/a;
+  return 1-front*betacf(b,a,1-x)/b;
+}
+
+// Two-tailed p-value for t-distribution
+function pValueT(t, df){ return betai(df/2, 0.5, df/(df+t*t)); }
+
+// ══ OLS Regression ════════════════════════════════════════════════════════════
+function olsRegression(x, y){
+  const n=x.length;
+  if(n<5) throw new Error(`Only ${n} aligned data points — need at least 5. Extend your date range.`);
+  const mx=x.reduce((a,b)=>a+b,0)/n;
+  const my=y.reduce((a,b)=>a+b,0)/n;
+  let covXY=0, varX=0, varY=0;
+  for(let i=0;i<n;i++){
+    covXY+=(x[i]-mx)*(y[i]-my);
+    varX +=(x[i]-mx)**2;
+    varY +=(y[i]-my)**2;
+  }
+  const beta  = covXY/varX;
+  const alpha = my - beta*mx;
+  const corr  = covXY/Math.sqrt(varX*varY);
+  const r2    = corr*corr;
+  let sse=0;
+  for(let i=0;i<n;i++) sse+=(y[i]-(alpha+beta*x[i]))**2;
+  const se    = Math.sqrt(sse/(n-2)/varX);
+  const tStat = beta/se;
+  const pVal  = pValueT(Math.abs(tStat), n-2);
+  // Annualised vols
+  const sdY   = Math.sqrt(varY/(n-1));
+  const sdX   = Math.sqrt(varX/(n-1));
+  return { beta, alpha, corr, r2, se, tStat, pVal, n, sdY, sdX };
+}
+
+// ── Build interpretation text ─────────────────────────────────────────────────
+function buildInterpretation(beta, name, benchName){
+  if(beta<0)   return `${name} has a negative beta of ${beta.toFixed(2)}, moving inversely to the ${benchName}. It can act as a natural portfolio hedge in falling markets.`;
+  if(beta<0.5) return `With a beta of ${beta.toFixed(2)}, ${name} is very defensive — its price moves far less than the ${benchName}. Suitable for capital-preservation mandates.`;
+  if(beta<0.8) return `A beta of ${beta.toFixed(2)} indicates ${name} is below-average risk relative to the ${benchName}. It offers some downside cushioning in declining markets.`;
+  if(beta<1.1) return `Beta of ${beta.toFixed(2)} — ${name} moves approximately in line with the ${benchName}. Systematic risk is close to the overall market average.`;
+  if(beta<1.5) return `At ${beta.toFixed(2)}, ${name} moderately amplifies market moves. A 10% market swing corresponds to approximately ${(beta*10).toFixed(1)}% in this stock.`;
+  return `Beta of ${beta.toFixed(2)} is significantly above 1 — ${name} is highly sensitive to market swings, implying ~${(beta*10).toFixed(1)}% for every 10% market move.`;
+}
+
+// ── Saved result for export ───────────────────────────────────────────────────
+let _lastResult = null;
+
+// ══ Main calculate() ══════════════════════════════════════════════════════════
+async function calculate(){
+  const company   = document.getElementById('company').value.trim();
+  const valDate   = document.getElementById('valDate').value;
+  const startDate = document.getElementById('startDate').value;
+  const endDate   = document.getElementById('endDate').value;
+  const benchmark = document.getElementById('benchmark').value;
+  const freq      = document.getElementById('freq').value;
+
+  if(!company||!valDate||!startDate||!endDate){ log('Please fill in all fields.','err'); return; }
+  if(new Date(startDate)>=new Date(endDate)){    log('Start date must be before end date.','err'); return; }
+
+  const btn = document.getElementById('calcBtn');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Fetching data...';
+  document.getElementById('results').classList.remove('visible');
+
+  try{
+    // 1 — Resolve ticker
+    log(`Searching Yahoo Finance for "${company}"...`,'info');
+    const info = await resolveTicker(company);
+    log(`Matched: ${info.name} (${info.ticker}) — downloading prices...`,'info');
+
+    // 2 — Unix timestamps (add 1-day buffer on end)
+    const p1 = Math.floor(new Date(startDate).getTime()/1000);
+    const p2 = Math.floor(new Date(endDate  ).getTime()/1000) + 86400;
+    const interval    = FREQ_YF[freq];
+    const mktTicker   = BENCHMARKS[benchmark];
+    const benchName   = BENCH_NAMES[benchmark];
+
+    // 3 — Fetch prices in parallel
+    log(`Downloading ${info.ticker} & ${mktTicker} price history...`,'info');
+    const [stockPx, mktPx] = await Promise.all([
+      fetchPrices(info.ticker, p1, p2, interval),
+      fetchPrices(mktTicker,   p1, p2, interval),
+    ]);
+
+    // 4 — Log returns
+    const stockRet = logReturns(stockPx);
+    const mktRet   = logReturns(mktPx);
+
+    // 5 — Align & regress
+    const { x, y, n } = alignSeries(stockRet, mktRet);
+    log(`Running OLS regression on ${n} aligned ${freq} return pairs...`,'info');
+    const reg = olsRegression(x, y);
+
+    // 6 — Annualised vols
+    const ann     = ANN_FACTOR[freq];
+    const stockVol = reg.sdY * Math.sqrt(ann);
+    const mktVol   = reg.sdX * Math.sqrt(ann);
+
+    // 7 — Build result object
+    const sigNote = reg.pVal < 0.001 ? 'p < 0.001 (highly significant)'
+                  : reg.pVal < 0.05  ? `p = ${reg.pVal.toFixed(4)} (significant at 95%)`
+                  :                    `p = ${reg.pVal.toFixed(4)} (not significant at 95%)`;
+
+    const result = {
+      ticker:           info.ticker,
+      company_full_name:info.name,
+      exchange:         info.exchange,
+      sector:           info.sector || 'N/A',
+      beta:             parseFloat(reg.beta.toFixed(4)),
+      alpha:            parseFloat(reg.alpha.toFixed(6)),
+      r_squared:        parseFloat(reg.r2.toFixed(4)),
+      correlation:      parseFloat(reg.corr.toFixed(4)),
+      p_value:          parseFloat(reg.pVal.toFixed(6)),
+      std_error:        parseFloat(reg.se.toFixed(6)),
+      t_stat:           parseFloat(reg.tStat.toFixed(4)),
+      data_points:      n,
+      std_stock:        parseFloat(stockVol.toFixed(4)),
+      std_market:       parseFloat(mktVol.toFixed(4)),
+      interpretation:   buildInterpretation(reg.beta, info.name, benchName),
+      methodology_note: `OLS regression of log returns. β = Cov(Rₛ,Rₘ)/Var(Rₘ). ${n} ${freq} periods, ${startDate} to ${endDate}. Adj. close prices. ${sigNote}.`,
+    };
+    _lastResult = { ...result, valuation_date:valDate, benchmark, frequency:freq, start_date:startDate, end_date:endDate };
+
+    log(`Beta calculated: ${result.beta.toFixed(2)} · ${n} data points · ${sigNote}`, 'ok');
+    renderResults(result, company, valDate, startDate, endDate, freq, benchName);
+
+  } catch(e){
+    log('Error: ' + e.message, 'err');
+  } finally {
+    btn.disabled=false; btn.innerHTML='Calculate Beta';
+  }
+}
+
+// ══ renderResults() — unchanged structure, now uses real data ═════════════════
+function renderResults(r, inputName, valDate, startDate, endDate, freq, benchName){
+  document.getElementById('resultTitle').textContent = `${r.company_full_name} — Beta Analysis`;
+
+  const metrics = [
+    {label:'Beta (β)',     value:r.beta.toFixed(2),              cls:'beta-val'},
+    {label:'R-Squared',   value:(r.r_squared*100).toFixed(1)+'%',cls:'corr-val'},
+    {label:'Correlation', value:r.correlation.toFixed(3),        cls:r.correlation>=0?'pos':'neg'},
+    {label:'Data Points', value:r.data_points,                   cls:''},
+  ];
+  document.getElementById('metricsGrid').innerHTML = metrics.map(m=>
+    `<div class="metric"><div class="metric-label">${m.label}</div><div class="metric-value ${m.cls}">${m.value}</div></div>`
+  ).join('');
+
+  const pct = Math.min(Math.max(r.beta/2,0),1)*100;
+  document.getElementById('betaMarker').style.left = pct+'%';
+
+  let tag='';
+  if(r.beta<0)        tag='<span class="tag defensive">Inverse</span>';
+  else if(r.beta<0.7) tag='<span class="tag defensive">Defensive</span>';
+  else if(r.beta<1.1) tag='<span class="tag low-risk">Market Neutral</span>';
+  else if(r.beta<1.5) tag='<span class="tag moderate">Moderate Risk</span>';
+  else                tag='<span class="tag high-risk">High Risk</span>';
+
+  document.getElementById('interpBox').innerHTML = `
+    <div class="interp-title">Interpretation ${tag}</div>
+    <div class="interp-text">${r.interpretation}</div>
+  `;
+
+  document.getElementById('breakdownText').innerHTML = [
+    `Ticker: ${r.ticker} &nbsp;|&nbsp; Exchange: ${r.exchange} &nbsp;|&nbsp; Sector: ${r.sector}`,
+    `Alpha (α): ${r.alpha.toFixed(6)} &nbsp;|&nbsp; Std Error: ${r.std_error.toFixed(4)} &nbsp;|&nbsp; t-stat: ${r.t_stat.toFixed(3)}`,
+    `Stock σ (ann.): ${(r.std_stock*100).toFixed(1)}% &nbsp;|&nbsp; Market σ (ann.): ${(r.std_market*100).toFixed(1)}% &nbsp;|&nbsp; Benchmark: ${benchName}`,
+    `Period: ${startDate} → ${endDate} &nbsp;|&nbsp; Frequency: ${freq} &nbsp;|&nbsp; Valuation Date: ${valDate}`,
+    `Note: ${r.methodology_note}`,
+  ].join('<br>');
+
+  document.getElementById('results').classList.add('visible');
+}
+
+// ── CSV Export ────────────────────────────────────────────────────────────────
+function exportCSV(){
+  if(!_lastResult){ log('No results to export yet.','err'); return; }
+  const d = _lastResult;
+  const rows = [
+    ['Field','Value'],
+    ['Company', d.company_full_name], ['Ticker', d.ticker], ['Exchange', d.exchange],
+    ['Sector', d.sector], ['Valuation Date', d.valuation_date],
+    ['Start Date', d.start_date], ['End Date', d.end_date],
+    ['Benchmark', d.benchmark], ['Frequency', d.frequency],
+    ['Beta', d.beta], ['Alpha', d.alpha], ['R-Squared', d.r_squared],
+    ['Correlation', d.correlation], ['P-value', d.p_value],
+    ['T-statistic', d.t_stat], ['Std Error', d.std_error],
+    ['Data Points', d.data_points],
+    ['Stock Vol (ann.)', (d.std_stock*100).toFixed(2)+'%'],
+    ['Market Vol (ann.)', (d.std_market*100).toFixed(2)+'%'],
+    ['Interpretation', `"${d.interpretation}"`],
+    ['Methodology', `"${d.methodology_note}"`],
+  ];
+  const csv  = rows.map(r=>r.join(',')).join('\n');
+  const blob = new Blob([csv],{type:'text/csv'});
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = `beta_${d.ticker}_${d.valuation_date}.csv`;
+  a.click();
+  log(`Exported CSV: beta_${d.ticker}_${d.valuation_date}.csv`,'ok');
+}
+</script>
+</body>
+</html>
